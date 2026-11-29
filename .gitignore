@@ -15,3 +15,9 @@ out/
 secrets.json
 settings.local.json
 appsettings.*.local.json
+
+# Screen captures: never commit pictures taken from the screen
+*.png
+*.jpg
+*.jpeg
+*.bmp
