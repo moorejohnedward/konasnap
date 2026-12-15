@@ -21,8 +21,8 @@ using System.Windows.Forms;
 [assembly: System.Reflection.AssemblyTitle("KonaSnap")]
 [assembly: System.Reflection.AssemblyProduct("KonaSnap")]
 [assembly: System.Reflection.AssemblyCompany("John Moore")]
-[assembly: System.Reflection.AssemblyVersion("2.2.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("2.2.0.0")]
+[assembly: System.Reflection.AssemblyVersion("2.2.1.0")]
+[assembly: System.Reflection.AssemblyFileVersion("2.2.1.0")]
 
 namespace KonaSnap
 {
@@ -75,7 +75,7 @@ namespace KonaSnap
     // against the hash before the running copy is swapped out.
     static class Updater
     {
-        public const string Version = "2.2.0";
+        public const string Version = "2.2.1";
         const string Owner = "moorejohnedward", Repo = "konasnap", AssetName = "KonaSnap.exe";
 
         public class Info { public string Tag, ExeUrl, ShaUrl, Notes, PageUrl; public System.Version Ver; public long Size; }
@@ -352,6 +352,22 @@ namespace KonaSnap
         [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
         [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr h, int attr, out RECT r, int size);
         [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr h, int attr, out int v, int size);
+        [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int attr, ref int v, int size);
+        [DllImport("dwmapi.dll")] static extern int DwmFlush();
+
+        // Windows fades a window out after it's hidden, and a screenshot taken during the fade has a
+        // ghost of it. With the fade off, the window is gone as soon as it's hidden.
+        public static void SetFade(IntPtr h, bool on)
+        {
+            int disabled = on ? 0 : 1;
+            try { DwmSetWindowAttribute(h, 3, ref disabled, 4); } catch { } // DWMWA_TRANSITIONS_FORCEDISABLED
+        }
+
+        // Waits until Windows has drawn the screen again (twice: the change, then a clean frame).
+        public static void WaitForScreen()
+        {
+            try { DwmFlush(); DwmFlush(); } catch { }
+        }
 
         [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
         [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
@@ -2060,14 +2076,18 @@ Finish(cur, words, texts, lines);
             using (var f = new UpdateForm(found)) f.ShowDialog(this);
         }
 
+        const int OwnWindowMs = 300;   // for KonaSnap's own windows to leave the screen
+        const int TaskbarFadeMs = 600; // for the Windows taskbar menu or preview to fade out
+
         public void RunCommand(string cmd)
         {
             switch (cmd)
             {
-                case "/text": StartCapture(0, false, true); break;
-                case "/scroll": StartCapture(0, false, false, true); break;
-                case "/area": StartCapture(0, false); break;
-                case "/full": StartCapture(0, true); break;
+                // These come from the taskbar menu or the hover buttons, which fade out on their own time.
+                case "/text": StartCapture(TaskbarFadeMs, false, true); break;
+                case "/scroll": StartCapture(TaskbarFadeMs, false, false, true); break;
+                case "/area": StartCapture(TaskbarFadeMs, false); break;
+                case "/full": StartCapture(TaskbarFadeMs, true); break;
                 case "/delay": StartCapture(3000, false); break;
             }
         }
@@ -2143,10 +2163,10 @@ Finish(cur, words, texts, lines);
             busy = true;
             var hidden = new List<Form>();
             foreach (Form f in EnumerateForms())
-                if (f.Visible && !(f is RegionForm)) { hidden.Add(f); f.Hide(); }
+                if (f.Visible && !(f is RegionForm)) { hidden.Add(f); Native.SetFade(f.Handle, false); f.Hide(); }
             var t = new System.Windows.Forms.Timer();
             // Wait only as long as needed: a moment for hidden KonaSnap windows to leave the screen, or the countdown.
-            t.Interval = Math.Max(hidden.Count > 0 ? 140 : 1, delayMs);
+            t.Interval = Math.Max(hidden.Count > 0 ? OwnWindowMs : 1, delayMs);
             t.Tick += delegate
             {
                 t.Stop();
@@ -2156,10 +2176,11 @@ Finish(cur, words, texts, lines);
                 {
                     if (done) return;
                     done = true;
-                    foreach (var f in hidden) if (!f.IsDisposed) f.Show();
+                    foreach (var f in hidden) if (!f.IsDisposed) { f.Show(); Native.SetFade(f.Handle, true); }
                     if (editor != null) { editor.Show(); editor.Activate(); }
                     busy = false;
                 };
+                Native.WaitForScreen();
                 try { DoCapture(full, textOnly, scroll, finish); }
                 catch (Exception ex) { MessageBox.Show("Capture failed: " + ex.Message, AppTitle); finish(null); }
             };
@@ -2419,6 +2440,12 @@ Finish(cur, words, texts, lines);
             Bounds = vs;
             restTimer.Interval = 110;
             restTimer.Tick += delegate { restTimer.Stop(); QueryPanels(); };
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            Native.SetFade(Handle, false); // scrolling capture reads the screen right after the picker closes
         }
 
         protected override void OnLoad(EventArgs e)

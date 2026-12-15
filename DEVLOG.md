@@ -92,3 +92,14 @@ Each entry records what was built, why, and the concepts behind it. The Git comm
 
 **Lesson:** test the update path end to end (publish a version, then update to it) before relying on it.
 
+---
+
+## 2026-12-15: v2.2.1, The ghost of the menu
+
+**Problem:** captures had a faint, see-through copy of the KonaSnap menu in them.
+
+**Cause:** `Form.Hide()` returns right away, but the Desktop Window Manager keeps drawing the window while it fades out. v2.1 had cut the wait from 300 ms to 140 ms for speed, which was shorter than the fade. Captures started from the taskbar menu had it worse: that menu belongs to Windows, and when KonaSnap had no window of its own to hide, it waited only 1 ms.
+
+**Fix:** turn the fade off for KonaSnap's windows before hiding them (`DwmSetWindowAttribute` with `DWMWA_TRANSITIONS_FORCEDISABLED`), go back to 300 ms, wait 600 ms for captures started from the taskbar, and call `DwmFlush` so the screen has been redrawn before the picture is taken.
+
+**Concepts:** desktop composition (what an app asks for and what's on the screen aren't the same moment), race conditions, and why a speed fix needs its edge cases tested.

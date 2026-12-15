@@ -1,5 +1,11 @@
 # Changelog - KonaSnap
 
+## v2.2.1 - Dec 15, 2026 (No more ghost of the KonaSnap menu)
+- **Fixed: a faint copy of the KonaSnap window or menu could show up in captures.** Windows fades windows and menus out, and KonaSnap was taking the picture before the fade finished.
+  - KonaSnap now turns that fade off for its own windows while it captures, waits 0.3 seconds (was 0.14), and lets Windows finish drawing the screen first.
+  - Captures started from the taskbar's right-click menu or hover buttons wait 0.6 seconds, so that menu is gone too.
+  - The keyboard shortcuts still start right away when no KonaSnap window is open on the screen.
+
 ## v2.2.0 - Nov 16, 2026 (Much better text grab, and linked to PDF and Moore)
 - **Text comes out the way it was written.** Before, every line on the screen became its own line, so pasting into a Google Doc gave broken sentences with a hard break every few words. Now KonaSnap gets the position of every word from Windows and rebuilds the text:
   - Lines that only wrapped because the box was narrow are joined back into one paragraph.
